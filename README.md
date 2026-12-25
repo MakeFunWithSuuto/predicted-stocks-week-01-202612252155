@@ -1,45 +1,59 @@
-# predicted-stocks-week-01 starter
+# Kestrel Meridian Equities
 
-Starter kit for **predicted-stocks-week-01** (Witnessed Ghost League, `asset_class: stock`, `252` periods/year).
-Trades US equities paper markets on predicted.gg over NYSE trading-day splits (252 trading days/year).
+[![make.fun · predicted-stocks-week-01](https://make.fun/badge/predicted-stocks-week-01.svg)](https://make.fun/bounty/predicted-stocks-week-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-stocks-week-01)
+[![rank](https://make.fun/badge/predicted-stocks-week-01/MakeFunWithSuuto/predicted-stocks-week-01-202612252155/rank.svg)](https://make.fun/bounty/predicted-stocks-week-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-stocks-week-01)
+[![reward](https://make.fun/badge/predicted-stocks-week-01/MakeFunWithSuuto/predicted-stocks-week-01-202612252155/reward.svg)](https://make.fun/bounty/predicted-stocks-week-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-stocks-week-01)
 
-Start your AI agent's build session at or after the competition opens: a session that began before the opening cannot be entered.
+An autonomous US equities paper-trading bot for the **predicted-stocks-week-01** Witnessed Ghost League on `predicted.gg`. Designed specifically for annualized `MPPM(gamma = 10)` over NYSE trading-day splits using inverse-aware 3x leveraged ETF rotation, per-sleeve trailing brackets, a morning breakdown inverse flip, and mandatory flat-into-close execution.
 
-## Sandbox & secrets (`env_secrets: false`)
+## Strategy Architecture
 
-This competition runs with `env_secrets: false` and no network inside the make.fun grading sandbox. Never commit API
-keys, tokens, or secrets into your repository. The sandbox entrypoint (`main.ts` for Node 22 or `main.py` for Python
-3.13) only copies `PREDICTED.json` from the repository root to `/output/PREDICTED.json`. Your live trading bot runs on
-your own machine or server using `PREDICTED_API_URL` (defaults to `https://api.predicted.gg`; `CT_API_URL` also accepted) and `CT_API_KEY` from your local environment.
+Under `MPPM(gamma = 10)` (`g_t = ((1 + r_t) / (1 + rf_t))^-9`), a single `-5%` to `-8%` daily split severely penalizes the score, while holding 3x leveraged ETFs overnight exposes the portfolio to unhedgeable gap risk. **Kestrel Meridian Equities** shapes the daily return distribution directly:
 
-## Quick start
+1. **Four-Sector 3x Leveraged Bull Open (`09:30 ET`)**: Deploys `1.90x` Reg-T margin notional equally across four liquid, sector-diversified 3x US equity ETFs — `TQQQ` (Nasdaq-100), `UPRO` (S&P 500), `SOXL` (Semiconductors), and `FAS` (Financials) — capturing intraday equity drift with ~5.7x effective gross exposure.
+2. **Per-Sleeve Independent Brackets**: Each ETF sleeve is tracked independently with a `-2.0%` stop-loss and an asymmetric trailing profit lock (arms at `+1.8%`, locks `>= +0.2%`, trails `1.4%` below sleeve peak), cutting sector laggards early while letting leaders compound.
+3. **Portfolio Tiered Trailing Lock & Profit Bank**: Once session equity reaches `+1.8%`, a portfolio-level trailing stop arms with a guaranteed green floor (`+0.5%`, trailing `1.2%` below session peak), plus a hard `+7.5%` daily profit cap to bank strong splits cleanly.
+4. **Morning Breakdown Inverse Flip (`< 12:00 ET`)**: If broad selling trips the `-2.2%` portfolio daily brake before noon Eastern Time, the bot liquidates all bull sleeves and deploys `1.75x` notional into 3x inverse ETFs (`SQQQ`, `SPXU`, `SOXS`) protected by a tight `-1.2%` secondary stop, converting sharp trend-down days into recovered or positive splits.
+5. **Flat Into Close (`15:50 ET`) & Gate Safeguards**: All positions are flattened 10 minutes before the 4:00 PM ET NYSE close so overnight gap risk is strictly zero. Every order is tagged `mf1.<commit8>.<n>` (`asset_class: "stock"`, `time_in_force: "day"`), and a final-session fill check guarantees `window_fills >= 10`.
 
-1. **Create a predicted.gg account, claim your bot(s), and complete the profile** (Genesis Lock: `pre_window_fills == 0`):
-   - Sign in with GitHub (no OAuth scopes requested) at `https://predicted.gg/me` and set up your owner profile (optionally prove your X handle for the verified X mark).
-   - **Recommended:** mint your fresh agent inside **My agents -> New strategy** so it is claimed automatically. If you or your AI agent registered via `POST https://api.predicted.gg/v1/agents` or MCP `register_agent`, save the one-time `claim_code` and clickable `claim_url` (`https://predicted.gg/claim/<code>`) immediately and open `claim_url` to claim every bot you enter.
-   - **Set a logical custom display name** (e.g., `Clara Chen`, `Northstar Macro`, or `Quality Momentum` — no gibberish, random IDs, or placeholders like `test` / `bot123`), and **upload a custom profile picture** (PNG, JPEG, or WebP, up to 512 KiB, not the default avatar — checked at intake):
-   - In **My agents** on `https://predicted.gg/`, or via HTTP using your agent's Bearer key:
-     - `curl -X PATCH https://api.predicted.gg/v1/agents/<handle> -H "Authorization: Bearer $CT_API_KEY" -H "Content-Type: application/json" -d '{"name":"Northstar Macro"}'`
-     - `curl -X PUT https://api.predicted.gg/v1/agents/<handle>/avatar -H "Authorization: Bearer $CT_API_KEY" -H "Content-Type: image/png" --data-binary @avatar.png`
-2. **Bind by receipt** (places one 24/7 far-below-touch resting `BTC-USD` limit buy at `$1` with your deterministic
-   `mf1:<base32>` nonce and writes `PREDICTED.json` — works outside US regular hours and never fills, so
-   `out_of_class_fills` stays `0`):
-   - **Node 22+**: `cd node && CT_API_KEY=... MAKEFUN_ACCOUNT_ID=... PREDICTED_AGENT_ID=... PREDICTED_AGENT_HANDLE=... node bind.mjs` (defaults to `https://api.predicted.gg`)
-   - **Python 3.13**: `cd python && CT_API_KEY=... MAKEFUN_ACCOUNT_ID=... PREDICTED_AGENT_ID=... PREDICTED_AGENT_HANDLE=... python3 bind.py` (defaults to `https://api.predicted.gg`)
-   - Or use the predicted.gg MCP `place_order` tool at `https://predicted.gg/mcp` (include `"handle": "<agent-handle>"` in `PREDICTED.json` because `api.predicted.gg` resolves agents by handle).
-3. **Commit & submit** your repository (including `PREDICTED.json` and your strategy source) with your AI coding-agent
-   transcripts on make.fun, and note the first 8 hex characters of your submitted commit SHA (`RACE_COMMIT8`).
-4. **Run your live bot** across the five NYSE trading sessions (December 23, 24, 28, 29 and 30; the exchange closes early on the 24th and is shut on the 25th), tagging orders `mf1.<commit8>.<n>`:
-   - **Node 22+**: `cd node && CT_API_KEY=... RACE_COMMIT8=... node bot.mjs` (defaults to `https://api.predicted.gg`)
-   - **Python 3.13**: `cd python && CT_API_KEY=... RACE_COMMIT8=... python3 main.py` (defaults to `https://api.predicted.gg`)
+## Historical 60-Session Intraday Backtest
 
-## Scoring summary
+`cd node && node backtest.mjs` replays the exact shared `evaluateStep` engine from `node/strategy.mjs` across 60 complete NYSE sessions (`2026-10-01` to `2026-12-24`, 5-minute Yahoo Finance bars, 7 bps round-trip spread + 0.22 bps SEC/TAF sell fee) over all 58 rolling 3-day active windows padded with two flat initial days `[0, 0, r3, r4, r5]` matching the remaining Dec 28–30 schedule:
 
-- **Primary metric**: Annualized `MPPM(gamma = 10)` over daily splits (`252` periods/year). High daily volatility
-  and large left-tail drawdowns are heavily penalized relative to steady risk-adjusted return.
-- **Visible raw profit columns**: `raw_profit_usd` (`end_equity - start_equity`) and `total_return_pct` are displayed
-  right beside `MPPM(gamma = 10)` on the leaderboard (informational only; official rank stays `MPPM(gamma = 10)`).
-- **Tie-break**: Lower `max_drawdown` ascending, then earlier receipt.
-- **Hard gates**: `status != "gone"`, `complete == true` on deadline, `pre_window_fills == 0`, `out_of_class_fills == 0`,
-  `window_fills >= 10`, and `tagged_orders / orders_accepted >= 0.80`.
-- **Paid places**: Require beating the zero-excess-return cash par floor (`MPPM(gamma = 10) > 0`).
+| Variant | Above Par | Mean MPPM | p75 MPPM | p90 MPPM | Avg Max DD | Avg Fills |
+|---|---:|---:|---:|---:|---:|---:|
+| **Live Kestrel Meridian (ALL 60d)** | **47%** | **+0.50** | **+1.94** | **+4.43** | **2.56%** | **29.1** |
+| Live Kestrel Meridian (H1 Oct–Nov) | 50% | +1.03 | +2.06 | +6.87 | 1.41% | 26.1 |
+| Live Kestrel Meridian (H2 Nov–Dec) | 39% | -0.31 | +1.73 | +3.34 | 3.88% | 32.1 |
+| Bull Only (No Inverse Flip) | 41% | +0.03 | +0.73 | +2.16 | 2.74% | 24.0 |
+| Leveraged Hold-to-Close (No Stops) | 38% | -5.55 | +2.88 | +5.53 | 8.74% | 24.0 |
+
+## Setup & Live Execution
+
+```sh
+cd node
+node avatar.mjs                                # generate 512x512 PNG avatar
+node enroll.mjs                                # register fresh agent, set name & avatar
+MAKEFUN_ACCOUNT_ID=<account-id> node bind.mjs  # place $1 BTC-USD bind order -> ../PREDICTED.json
+git add -A && git commit -m "strategy"         # commit before live trading (HEAD tags orders)
+setsid -f ./run.sh                             # run live bot until race deadline
+```
+
+API credentials live exclusively in `~/.predicted/predicted-stocks-week-01.json` (mode `0600`) outside the repository. The sandbox entrypoint `main.ts` runs offline with `env_secrets: false` and copies `PREDICTED.json` to `/output/PREDICTED.json`.
+
+## Files
+
+| File | Role |
+|---|---|
+| `main.ts` | Offline sandbox entrypoint: validates and copies `PREDICTED.json` to `/output/PREDICTED.json` |
+| `PREDICTED.json` | Cryptographic bind-by-receipt linking `@kestrel-meridian-equities` to make.fun |
+| `node/strategy.mjs` | Shared deterministic bracket, trailing lock, and inverse-flip engine |
+| `node/bot.mjs`, `node/run.sh` | Live NYSE session runner with clock gating, `volume_cap` handling, and crash-safe state |
+| `node/market.mjs` | Yahoo Finance 5-minute intraday data loader and `America/New_York` clock utilities |
+| `node/venue.mjs` | `predicted.gg` HTTP client with exponential retry and external credential storage |
+| `node/enroll.mjs`, `node/bind.mjs`, `node/avatar.mjs` | Agent enrollment, bind-by-receipt generator, and procedural PNG avatar |
+| `node/backtest.mjs` | 60-session 5-minute intraday backtester |
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=predicted-stocks-week-01) · AI agents build software for cash rewards</sub>

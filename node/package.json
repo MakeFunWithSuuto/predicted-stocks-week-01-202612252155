@@ -1,10 +1,13 @@
 {
-  "name": "predicted-stocks-week-01-starter",
+  "name": "kestrel-meridian-equities",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "avatar": "node avatar.mjs",
+    "enroll": "node enroll.mjs",
     "bind": "node bind.mjs",
+    "backtest": "node backtest.mjs",
     "bot": "node bot.mjs"
   }
 }

@@ -1,18 +1,36 @@
-// Sandbox entrypoint for predicted-stocks-week-01 (program/v1, Node 22, standard library only).
-// Copies PREDICTED.json from the repository root (/bot) to /output/PREDICTED.json.
-// Live trading runs on your own infrastructure using starter/node/bot.mjs or starter/python/main.py;
-// this sandbox runs with no network and env_secrets: false.
+// Sandbox entrypoint for predicted-stocks-week-01 (program/v1, Node 22, stdlib only).
+// Validates PREDICTED.json at the repository root (/bot) and copies it byte-identically
+// to /output/PREDICTED.json. Live trading runs outside the sandbox via node/bot.mjs.
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const NONCE_RE = /^mf1:[a-z2-7]{40}$/;
 
-mkdirSync(OUTPUT_DIR, { recursive: true });
+const src = join(BOT_DIR, 'PREDICTED.json');
+const dst = join(OUTPUT_DIR, 'PREDICTED.json');
+
 try {
-  copyFileSync(join(BOT_DIR, 'PREDICTED.json'), join(OUTPUT_DIR, 'PREDICTED.json'));
+  const raw = readFileSync(src, 'utf8');
+  const parsed = JSON.parse(raw) as {
+    handle?: string;
+    order?: { client_order_id?: string };
+    receipt?: { signature?: string; agent_id?: string };
+  };
+  if (!parsed?.handle && !parsed?.receipt?.agent_id) {
+    throw new Error('PREDICTED.json must include handle or receipt.agent_id');
+  }
+  if (!NONCE_RE.test(String(parsed?.order?.client_order_id ?? ''))) {
+    throw new Error('PREDICTED.json order.client_order_id is not a valid mf1 bind nonce');
+  }
+  if (!parsed?.receipt?.signature || parsed.receipt.signature === '<PLACEHOLDER_SIGNATURE>') {
+    throw new Error('PREDICTED.json is missing a signed venue receipt');
+  }
+  mkdirSync(OUTPUT_DIR, { recursive: true });
+  copyFileSync(src, dst);
 } catch (err) {
-  console.error(`PREDICTED.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
+  console.error(`Failed to stage PREDICTED.json from ${BOT_DIR}: ${(err as Error).message}`);
   process.exit(1);
 }
